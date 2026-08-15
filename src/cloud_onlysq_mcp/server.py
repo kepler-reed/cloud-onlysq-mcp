@@ -78,6 +78,15 @@ async def _request(method: str, path: str, **kw) -> dict[str, Any]:
             return {"ok": False, "status": r.status_code, "error": r.text[:300]}
         if not isinstance(data, dict):
             return {"ok": True, "data": data}
+        # Unwrap {"data": ...} wrapper for cleaner MCP responses.
+        # Only when the wrapper holds the primary payload (not meta fields).
+        if "data" in data and isinstance(data["data"], (list, dict, str, int, float)):
+            inner = data["data"]
+            merged = dict(data)
+            merged.pop("data", None)
+            if not merged:
+                return inner
+            return inner if isinstance(inner, (list, dict)) else data
         return data
 
 
@@ -91,7 +100,9 @@ async def get_me() -> dict:
 async def list_files() -> list:
     """List all uploaded files with id, name, owner_key, size, views."""
     r = await _request("GET", "/api/files")
-    return r if isinstance(r, list) else r.get("error", r)
+    if isinstance(r, dict) and "data" in r and isinstance(r["data"], list):
+        return r["data"]
+    return r if isinstance(r, list) else []
 
 
 @mcp.tool()
